@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Realtime Pro</title>
+    <style>
+        :root {
+            --primary-blue: #0056b3;
+            --dark-settings: #121212;
+            --chat-bg-default: #e5ddd5;
+        }
+
+        body, html { height: 100%; margin: 0; font-family: 'Segoe UI', sans-serif; overflow: hidden; }
+
+        /* --- INTERFACE GERAL --- */
+        #chat-container { display: flex; flex-direction: column; height: 100vh; background: #f0f7ff; }
+
+        /* --- HEADERS (DINÂMICOS) --- */
+        header { 
+            background: var(--primary-blue); color: white; padding: 12px 18px; 
+            display: flex; justify-content: space-between; align-items: center; 
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15); z-index: 10;
+        }
+        
+        #header-chat-active { display: none; align-items: center; width: 100%; justify-content: space-between; }
+        .user-info-active { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+        .user-details { display: flex; flex-direction: column; }
+        .nick-name { font-weight: bold; font-size: 16px; }
+        .status-indicator { font-size: 12px; color: #b3d7ff; font-style: italic; min-height: 14px; }
+
+        /* --- BARRA DE STATUS --- */
+        .status-wrapper { padding: 15px 10px; display: flex; gap: 15px; overflow-x: auto; background: white; border-bottom: 1px solid #eee; }
+        .status-item { min-width: 65px; text-align: center; font-size: 11px; color: #444; }
+        .status-thumb { width: 55px; height: 55px; border-radius: 50%; border: 3px solid #00c3ff; padding: 2px; object-fit: cover; }
+
+        /* --- JANELA DE CHAT --- */
+        #chat-window { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; background-color: var(--chat-bg-default); transition: 0.3s; }
+        .bg-red { background-color: #ff4d4d !important; }
+        .bg-white { background-color: #ffffff !important; }
+        .bg-black { background-color: #1a1a1a !important; }
+
+        /* --- ÁREA DE INPUT --- */
+        #input-area { display: none; padding: 10px 15px; background: white; align-items: center; gap: 12px; border-top: 1px solid #eee; }
+        #input-area input { flex: 1; border: 1px solid #ddd; border-radius: 25px; padding: 12px 18px; outline: none; font-size: 15px; }
+        .chat-tools { display: flex; align-items: center; gap: 15px; color: #666; font-size: 22px; }
+        .chat-tools label, .chat-tools span { cursor: pointer; transition: color 0.2s; }
+        .chat-tools span:hover { color: var(--primary-blue); }
+
+        /* --- BOTÃO FLUTUANTE --- */
+        .floating-add-btn { position: fixed; bottom: 30px; right: 30px; width: 60px; height: 60px; border-radius: 50%; background: var(--primary-blue); color: white; border: none; font-size: 30px; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.2); display: flex; align-items: center; justify-content: center; z-index: 5; }
+
+        /* --- MODAL CONFIGURAÇÕES (PRETO) --- */
+        #settings-modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background: var(--dark-settings); color: white; z-index: 1000; }
+        .settings-card { padding: 30px; max-width: 450px; margin: auto; }
+        .settings-card select, .settings-card input { width: 100%; padding: 12px; margin: 15px 0; background: #222; border: 1px solid #333; color: white; border-radius: 8px; }
+    </style>
+</head>
+<body>
+
+    <div id="chat-container">
+        <header id="header-main">
+            <div id="user-info-display" style="display:flex; align-items:center;">
+                <img id="my-avatar-top" src="https://via.placeholder.com/40" style="width:38px; height:38px; border-radius:50%; margin-right:12px;">
+                <strong id="user-display">Carregando...</strong>
+            </div>
+            <button id="btn-settings-open" style="background:none; border:none; color:white; font-size:22px; cursor:pointer;">⚙️</button>
+        </header>
+
+        <header id="header-chat-active">
+            <div class="user-info-active">
+                <span id="btn-back-home" style="font-size: 24px; margin-right: 10px;">←</span>
+                <img id="target-avatar" src="https://via.placeholder.com/40" style="width:40px; height:40px; border-radius:50%; object-fit:cover;">
+                <div class="user-details">
+                    <span id="target-nick" class="nick-name">Amigo</span>
+                    <span id="typing-indicator" class="status-indicator"></span>
+                </div>
+            </div>
+            <div style="display:flex; gap:20px; font-size:20px;">
+                <span title="Voz" style="cursor:pointer;">📞</span>
+                <span title="Vídeo" style="cursor:pointer;">📹</span>
+            </div>
+        </header>
+
+        <div class="status-wrapper" id="status-container">
+            <div class="status-item">
+                <img src="https://via.placeholder.com/60" class="status-thumb" style="border-color:#ccc;">
+                <p>Meu Status</p>
+            </div>
+        </div>
+
+        <div id="chat-window">
+            <div id="empty-state" style="text-align:center; color:#999; margin-top:100px;">
+                <h3>Sua lista está vazia</h3>
+                <p>Toque no "+" para encontrar alguém pelo Nick.</p>
+            </div>
+        </div>
+
+        <button class="floating-add-btn" id="btn-search-person"> + </button>
+
+        <form id="input-area">
+            <div class="chat-tools">
+                <span title="Emoji">😊</span>
+                <label for="file-upload">📎</label>
+                <input type="file" id="file-upload" hidden>
+            </div>
+            
+            <input type="text" id="user-input" placeholder="Mensagem...">
+            
+            <div class="chat-tools">
+                <span id="btn-voice-record" title="Gravar Áudio">🎤</span>
+            </div>
+            <button type="submit" style="background:none; border:none; font-size:26px; color:var(--primary-blue); cursor:pointer;">➤</button>
+        </form>
+    </div>
+
+    <div id="settings-modal">
+        <div style="background:#000; padding:20px; display:flex; align-items:center;">
+            <button id="close-settings" style="background:none; border:none; color:white; font-size:28px; cursor:pointer;">←</button>
+            <h2 style="margin-left:20px; font-size: 18px;">Privacidade e Temas</h2>
+        </div>
+        <div class="settings-card">
+            <label>Cor do Chat:</label>
+            <select id="chat-bg-select">
+                <option value="default">Clássico (Bege)</option>
+                <option value="bg-red">Vermelho</option>
+                <option value="bg-white">Branco</option>
+                <option value="bg-black">Preto (Dark)</option>
+            </select>
+            <input type="text" id="status-text-input" placeholder="Mudar meu status...">
+            <button style="width:100%; padding:12px; background:#00c3ff; border:none; color:white; border-radius:8px; font-weight:bold;">Atualizar</button>
+            <button id="logout-btn" style="width:100%; background:#ff4d4d; color:white; border:none; padding:12px; border-radius:8px; margin-top:30px;">Sair</button>
+        </div>
+    </div>
+
+<script type="module">
+    // --- LÓGICA DE INTERFACE ---
+    const btnSearch = document.getElementById('btn-search-person');
+    const inputArea = document.getElementById('input-area');
+    const headerMain = document.getElementById('header-main');
+    const headerChat = document.getElementById('header-chat-active');
+    const typingIndicator = document.getElementById('typing-indicator');
+    const userInput = document.getElementById('user-input');
+    const btnVoz = document.getElementById('btn-voice-record');
+
+    // Mudar para tela de Chat (Ao encontrar alguém)
+    btnSearch.onclick = () => {
+        const nick = prompt("Digite o Nick da pessoa:");
+        if(nick) {
+            headerMain.style.display = 'none';
+            headerChat.style.display = 'flex';
+            inputArea.style.display = 'flex';
+            btnSearch.style.display = 'none';
+            document.getElementById('empty-state').style.display = 'none';
+            document.getElementById('target-nick').innerText = nick;
+        }
+    };
+
+    // Voltar para Home
+    document.getElementById('btn-back-home').onclick = () => {
+        headerMain.style.display = 'flex';
+        headerChat.style.display = 'none';
+        inputArea.style.display = 'none';
+        btnSearch.style.display = 'flex';
+    };
+
+    // Indicador de "Digitando..."
+    userInput.oninput = () => {
+        typingIndicator.innerText = userInput.value.length > 0 ? "escrevendo..." : "";
+    };
+
+    // Indicador de "Gravando Áudio..."
+    let recording = false;
+    btnVoz.onclick = () => {
+        recording = !recording;
+        btnVoz.style.color = recording ? "red" : "#666";
+        typingIndicator.innerText = recording ? "gravando áudio..." : "";
+    };
+
+    // Configurações e Temas
+    document.getElementById('btn-settings-open').onclick = () => document.getElementById('settings-modal').style.display = 'block';
+    document.getElementById('close-settings').onclick = () => document.getElementById('settings-modal').style.display = 'none';
+    
+    document.getElementById('chat-bg-select').onchange = (e) => {
+        const win = document.getElementById('chat-window');
+        win.className = ""; 
+        if(e.target.value !== 'default') win.classList.add(e.target.value);
+    };
+</script>
+</body>
+</html>
